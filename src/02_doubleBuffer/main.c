@@ -104,41 +104,39 @@ int main(int argc, const char **argv) {
 	int x = 0, velocityX = 1;
 	int y = 0, velocityY = 1;
 
-	bool usingSecondFrame = false;
+	bool secondBuffer = false;
 
 	for (;;) {
-		// Determine the VRAM location of the current frame. We're going to
-		// place the two buffers next to each other in VRAM, at (0, 0) and
-		// (SCREEN_WIDTH, 0) respectively.
-		int frameX = usingSecondFrame ? SCREEN_WIDTH : 0;
-		int frameY = 0;
+		// Determine where to draw the next frame in VRAM. We'll arrange the two
+		// framebuffers horizontally, at (0, 0) and (SCREEN_WIDTH, 0)
+		// respectively, and alternate between them.
+		int bufferX = secondBuffer ? SCREEN_WIDTH : 0;
+		int bufferY = 0;
 
-		usingSecondFrame = !usingSecondFrame;
-
-		// Tell the GPU which area of VRAM belongs to the frame we're going to
-		// use and enable dithering.
+		// Set the scissoring region to match the current buffer and enable
+		// dithering.
 		waitForGP0Ready();
 		GPU_GP0 = gp0_setPage(0, true, false);
-		GPU_GP0 = gp0_fbOffset1(frameX, frameY);
+		GPU_GP0 = gp0_fbOffset1(bufferX, bufferY);
 		GPU_GP0 = gp0_fbOffset2(
-			frameX + SCREEN_WIDTH  - 1,
-			frameY + SCREEN_HEIGHT - 1
+			bufferX + SCREEN_WIDTH  - 1,
+			bufferY + SCREEN_HEIGHT - 1
 		);
-		GPU_GP0 = gp0_fbOrigin(frameX, frameY);
+		GPU_GP0 = gp0_fbOrigin(bufferX, bufferY);
 
-		// Fill the framebuffer with solid gray.
+		// Clear the buffer by filling it with solid gray, then draw the yellow
+		// bouncing square using a rectangle command.
 		waitForGP0Ready();
 		GPU_GP0 = gp0_rgb(64, 64, 64) | gp0_vramFill();
-		GPU_GP0 = gp0_xy(frameX, frameY);
+		GPU_GP0 = gp0_xy(bufferX, bufferY);
 		GPU_GP0 = gp0_xy(SCREEN_WIDTH, SCREEN_HEIGHT);
 
-		// Draw the yellow bouncing square using a rectangle command.
 		waitForGP0Ready();
 		GPU_GP0 = gp0_rgb(255, 255, 0) | gp0_rectangle(false, false, false);
 		GPU_GP0 = gp0_xy(x, y);
 		GPU_GP0 = gp0_xy(32, 32);
 
-		// Update the position of the bouncing square.
+		// Update the square's position and velocity.
 		x += velocityX;
 		y += velocityY;
 
@@ -147,12 +145,14 @@ int main(int argc, const char **argv) {
 		if ((y <= 0) || (y >= (SCREEN_HEIGHT - 32)))
 			velocityY = -velocityY;
 
-		// Wait for the GPU to reach the sync window, then tell it to start
-		// outputting the newly drawn frame and loop to the next frame.
+		// Wait for the GPU to finish drawing and enter vertical blanking, then
+		// start displaying the newly rendered frame and switch to the other
+		// buffer for the next main loop iteration.
 		waitForGP0Ready();
 		waitForVSync_();
+		GPU_GP1 = gp1_fbOffset(bufferX, bufferY);
 
-		GPU_GP1 = gp1_fbOffset(frameX, frameY);
+		secondBuffer = !secondBuffer;
 	}
 
 	return 0;

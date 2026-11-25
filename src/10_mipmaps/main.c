@@ -184,24 +184,13 @@ int main(int argc, const char **argv) {
 		       0,        0, GTE_UNIT
 	);
 
-	GPUOrderedDMAChain dmaChains[2];
-	bool               usingSecondFrame = false;
-	unsigned int       frameCounter     = 0;
+	static OrderedGP0Allocator alloc;
+	unsigned int               frameCounter = 0;
+
+	initOrderedGP0Allocator(&alloc);
 
 	for (;;) {
-		int bufferX = usingSecondFrame ? SCREEN_WIDTH : 0;
-		int bufferY = 0;
-
-		GPUOrderedDMAChain *chain = &dmaChains[usingSecondFrame];
-		usingSecondFrame          = !usingSecondFrame;
-		frameCounter++;
-
 		uint32_t *ptr;
-
-		GPU_GP1 = gp1_fbOffset(bufferX, bufferY);
-
-		clearOrderingTable(chain->orderingTable, GPU_ORDERING_TABLE_SIZE);
-		chain->nextPacket = chain->data;
 
 		// Animate the plane's distance from the camera, wrapping after one face
 		// to simulate an endless plane.
@@ -252,7 +241,7 @@ int main(int argc, const char **argv) {
 			int u1 = texture.u + mipmap->x1;
 			int v1 = texture.v + mipmap->y1;
 
-			ptr    = allocateOrderedGP0Packet(chain, zIndex, 9);
+			ptr    = allocateOrderedGP0Packet(&alloc, zIndex, 9);
 			ptr[0] = gp0_quad(true, false);
 			ptr[1] = xy0;
 			ptr[2] = gp0_uv(u0, v0, texture.clut);
@@ -264,23 +253,33 @@ int main(int argc, const char **argv) {
 			ptr[8] = gp0_uv(u1, v1, 0);
 		}
 
-		ptr    = allocateOrderedGP0Packet(chain, GPU_ORDERING_TABLE_SIZE - 1, 3);
+		int backBufferX = (frameCounter % 2) ? SCREEN_WIDTH : 0;
+		int backBufferY = 0;
+		int midBufferX  = (frameCounter % 2) ? 0 : SCREEN_WIDTH;
+		int midBufferY  = 0;
+
+		ptr    =
+			allocateOrderedGP0Packet(&alloc, GPU_ORDERING_TABLE_SIZE - 1, 3);
 		ptr[0] = gp0_rgb(64, 64, 64) | gp0_vramFill();
-		ptr[1] = gp0_xy(bufferX, bufferY);
+		ptr[1] = gp0_xy(backBufferX, backBufferY);
 		ptr[2] = gp0_xy(SCREEN_WIDTH, SCREEN_HEIGHT);
 
-		ptr    = allocateOrderedGP0Packet(chain, GPU_ORDERING_TABLE_SIZE - 1, 4);
+		ptr    =
+			allocateOrderedGP0Packet(&alloc, GPU_ORDERING_TABLE_SIZE - 1, 4);
 		ptr[0] = gp0_setPage(0, false, false);
-		ptr[1] = gp0_fbOffset1(bufferX, bufferY);
+		ptr[1] = gp0_fbOffset1(backBufferX, backBufferY);
 		ptr[2] = gp0_fbOffset2(
-			bufferX + SCREEN_WIDTH  - 1,
-			bufferY + SCREEN_HEIGHT - 1
+			backBufferX + SCREEN_WIDTH  - 1,
+			backBufferY + SCREEN_HEIGHT - 1
 		);
-		ptr[3] = gp0_fbOrigin(bufferX, bufferY);
+		ptr[3] = gp0_fbOrigin(backBufferX, backBufferY);
 
-		waitForGP0Ready();
+		waitForGPUDMADone();
 		waitForVSync();
-		sendGPULinkedList(&(chain->orderingTable)[GPU_ORDERING_TABLE_SIZE - 1]);
+		GPU_GP1 = gp1_fbOffset(midBufferX, midBufferY);
+
+		submitOrderedGP0Chain(&alloc);
+		frameCounter++;
 	}
 
 	return 0;

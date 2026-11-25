@@ -143,7 +143,7 @@ static const SpriteInfo fontSprites[] = {
 #define FONT_LINE_HEIGHT 10
 
 static void printString(
-	GPUDMAChain       *chain,
+	GP0Allocator      *alloc,
 	const TextureInfo *font,
 	int               x,
 	int               y,
@@ -156,7 +156,7 @@ static void printString(
 	// Start by sending a texture page command to tell the GPU to use the font's
 	// spritesheet. The page setting persists when drawing rectangles, so
 	// sending it here just once is enough.
-	ptr    = allocateGP0Packet(chain, 1);
+	ptr    = allocateGP0Packet(alloc, 1);
 	ptr[0] = gp0_setPage(font->page, false, false);
 
 	// Iterate over every character in the string. Note that char is signed by
@@ -200,7 +200,7 @@ static void printString(
 		// VRAM to those of the sprite itself within the sheet. Enable blending
 		// to make sure any semitransparent pixels in the font get rendered
 		// correctly.
-		ptr    = allocateGP0Packet(chain, 4);
+		ptr    = allocateGP0Packet(alloc, 4);
 		ptr[0] = gp0_rectangle(true, true, true);
 		ptr[1] = gp0_xy(x + offsetX, y + offsetY);
 		ptr[2] = gp0_uv(font->u + sprite->x, font->v + sprite->y, font->clut);
@@ -251,40 +251,35 @@ int main(int argc, const char **argv) {
 		FONT_COLOR_DEPTH
 	);
 
-	GPUDMAChain  dmaChains[2];
-	bool         usingSecondFrame = false;
-	unsigned int frameCounter     = 0;
+	static GP0Allocator alloc;
+	unsigned int        frameCounter = 0;
+
+	initGP0Allocator(&alloc);
 
 	for (;;) {
-		int bufferX = usingSecondFrame ? SCREEN_WIDTH : 0;
-		int bufferY = 0;
-
-		GPUDMAChain *chain = &dmaChains[usingSecondFrame];
-		usingSecondFrame   = !usingSecondFrame;
-		frameCounter++;
+		int backBufferX = (frameCounter % 2) ? SCREEN_WIDTH : 0;
+		int backBufferY = 0;
+		int midBufferX  = (frameCounter % 2) ? 0 : SCREEN_WIDTH;
+		int midBufferY  = 0;
 
 		uint32_t *ptr;
 
-		GPU_GP1 = gp1_fbOffset(bufferX, bufferY);
-
-		chain->nextPacket = chain->data;
-
-		ptr    = allocateGP0Packet(chain, 4);
+		ptr    = allocateGP0Packet(&alloc, 4);
 		ptr[0] = gp0_setPage(0, true, false);
-		ptr[1] = gp0_fbOffset1(bufferX, bufferY);
+		ptr[1] = gp0_fbOffset1(backBufferX, backBufferY);
 		ptr[2] = gp0_fbOffset2(
-			bufferX + SCREEN_WIDTH  - 1,
-			bufferY + SCREEN_HEIGHT - 1
+			backBufferX + SCREEN_WIDTH  - 1,
+			backBufferY + SCREEN_HEIGHT - 1
 		);
-		ptr[3] = gp0_fbOrigin(bufferX, bufferY);
+		ptr[3] = gp0_fbOrigin(backBufferX, backBufferY);
 
-		ptr    = allocateGP0Packet(chain, 3);
+		ptr    = allocateGP0Packet(&alloc, 3);
 		ptr[0] = gp0_rgb(64, 64, 64) | gp0_vramFill();
-		ptr[1] = gp0_xy(bufferX, bufferY);
+		ptr[1] = gp0_xy(backBufferX, backBufferY);
 		ptr[2] = gp0_xy(SCREEN_WIDTH, SCREEN_HEIGHT);
 
 		printString(
-			chain,
+			&alloc,
 			&font,
 			16,
 			32,
@@ -297,13 +292,14 @@ int main(int argc, const char **argv) {
 		char buffer[32];
 
 		snprintf(buffer, sizeof(buffer), "Current frame: %u", frameCounter);
-		printString(chain, &font, 16, 64, buffer);
+		printString(&alloc, &font, 16, 64, buffer);
 
-		*(chain->nextPacket) = gp0_endTag(0);
-
-		waitForGP0Ready();
+		waitForGPUDMADone();
 		waitForVSync();
-		sendGPULinkedList(chain->data);
+		GPU_GP1 = gp1_fbOffset(midBufferX, midBufferY);
+
+		submitGP0Chain(&alloc);
+		frameCounter++;
 	}
 
 	return 0;

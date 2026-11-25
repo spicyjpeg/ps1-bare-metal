@@ -135,46 +135,41 @@ int main(int argc, const char **argv) {
 	int x = 0, velocityX = 1;
 	int y = 0, velocityY = 1;
 
-	GPUDMAChain dmaChains[2];
-	bool        usingSecondFrame = false;
+	static GP0Allocator alloc;
+	bool                secondBuffer = false;
+
+	initGP0Allocator(&alloc);
 
 	for (;;) {
-		int bufferX = usingSecondFrame ? SCREEN_WIDTH : 0;
-		int bufferY = 0;
-
-		GPUDMAChain *chain = &dmaChains[usingSecondFrame];
-		usingSecondFrame   = !usingSecondFrame;
+		int backBufferX = secondBuffer ? SCREEN_WIDTH : 0;
+		int backBufferY = 0;
+		int midBufferX  = secondBuffer ? 0 : SCREEN_WIDTH;
+		int midBufferY  = 0;
 
 		uint32_t *ptr;
 
-		GPU_GP1 = gp1_fbOffset(bufferX, bufferY);
-
-		chain->nextPacket = chain->data;
-
-		ptr    = allocateGP0Packet(chain, 4);
+		ptr    = allocateGP0Packet(&alloc, 4);
 		ptr[0] = gp0_setPage(0, true, false);
-		ptr[1] = gp0_fbOffset1(bufferX, bufferY);
+		ptr[1] = gp0_fbOffset1(backBufferX, backBufferY);
 		ptr[2] = gp0_fbOffset2(
-			bufferX + SCREEN_WIDTH  - 1,
-			bufferY + SCREEN_HEIGHT - 1
+			backBufferX + SCREEN_WIDTH  - 1,
+			backBufferY + SCREEN_HEIGHT - 1
 		);
-		ptr[3] = gp0_fbOrigin(bufferX, bufferY);
+		ptr[3] = gp0_fbOrigin(backBufferX, backBufferY);
 
-		ptr    = allocateGP0Packet(chain, 3);
+		ptr    = allocateGP0Packet(&alloc, 3);
 		ptr[0] = gp0_rgb(64, 64, 64) | gp0_vramFill();
-		ptr[1] = gp0_xy(bufferX, bufferY);
+		ptr[1] = gp0_xy(backBufferX, backBufferY);
 		ptr[2] = gp0_xy(SCREEN_WIDTH, SCREEN_HEIGHT);
 
 		// Draw the sprite, almost identically to how we did it in the previous
 		// example. Notice how the CLUT attribute is being passed to the GPU.
-		ptr    = allocateGP0Packet(chain, 5);
+		ptr    = allocateGP0Packet(&alloc, 5);
 		ptr[0] = gp0_setPage(texture.page, false, false);
 		ptr[1] = gp0_rectangle(true, true, false);
 		ptr[2] = gp0_xy(x, y);
 		ptr[3] = gp0_uv(texture.u, texture.v, texture.clut);
 		ptr[4] = gp0_xy(texture.width, texture.height);
-
-		*(chain->nextPacket) = gp0_endTag(0);
 
 		x += velocityX;
 		y += velocityY;
@@ -184,9 +179,12 @@ int main(int argc, const char **argv) {
 		if ((y <= 0) || (y >= (SCREEN_HEIGHT - texture.height)))
 			velocityY = -velocityY;
 
-		waitForGP0Ready();
+		waitForGPUDMADone();
 		waitForVSync();
-		sendGPULinkedList(chain->data);
+		GPU_GP1 = gp1_fbOffset(midBufferX, midBufferY);
+
+		submitGP0Chain(&alloc);
+		secondBuffer = !secondBuffer;
 	}
 
 	return 0;

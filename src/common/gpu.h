@@ -18,15 +18,15 @@
 #define GPU_ORDERING_TABLE_SIZE  240
 
 typedef struct {
-	uint32_t data[GPU_CHAIN_BUFFER_SIZE];
-	uint32_t *nextPacket;
-} GPUDMAChain;
+	uint32_t buffers[2][GPU_CHAIN_BUFFER_SIZE];
+	uint32_t *currentBuffer, *nextPacket;
+} GP0Allocator;
 
 typedef struct {
-	uint32_t data[GPU_CHAIN_BUFFER_SIZE];
-	uint32_t orderingTable[GPU_ORDERING_TABLE_SIZE];
-	uint32_t *nextPacket;
-} GPUOrderedDMAChain;
+	uint32_t orderingTables[2][GPU_ORDERING_TABLE_SIZE];
+	uint32_t buffers[2][GPU_CHAIN_BUFFER_SIZE];
+	uint32_t *currentTable, *currentBuffer, *nextPacket;
+} OrderedGP0Allocator;
 
 typedef struct {
 	uint8_t  u, v;
@@ -73,12 +73,27 @@ void receiveVRAMData(
 );
 
 void clearOrderingTable(uint32_t *table, size_t numEntries);
-uint32_t *allocateGP0Packet(GPUDMAChain *chain, size_t numCommands);
+
+static inline void initGP0Allocator(GP0Allocator *alloc) {
+	alloc->currentBuffer = alloc->buffers[0];
+	alloc->nextPacket    = alloc->buffers[0];
+}
+static inline void initOrderedGP0Allocator(OrderedGP0Allocator *alloc) {
+	alloc->currentTable  = alloc->orderingTables[0];
+	alloc->currentBuffer = alloc->buffers[0];
+	alloc->nextPacket    = alloc->buffers[0];
+
+	clearOrderingTable(alloc->orderingTables[0], GPU_ORDERING_TABLE_SIZE);
+}
+
+uint32_t *allocateGP0Packet(GP0Allocator *alloc, size_t numCommands);
 uint32_t *allocateOrderedGP0Packet(
-	GPUOrderedDMAChain *chain,
-	unsigned int       zIndex,
-	size_t             numCommands
+	OrderedGP0Allocator *alloc,
+	unsigned int        zIndex,
+	size_t              numCommands
 );
+void submitGP0Chain(GP0Allocator *alloc);
+void submitOrderedGP0Chain(OrderedGP0Allocator *alloc);
 
 void uploadTexture(
 	TextureInfo  *info,

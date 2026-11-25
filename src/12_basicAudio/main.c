@@ -103,7 +103,7 @@ static void sendSPURAMData(
 	}
 
 	// Start the actual DMA transfer for the rest of the data (if any).
-	if (length) {
+	if (length > 0) {
 		length /= DMA_CHUNK_SIZE * 2;
 		setTransferMode(SPU_ATTR_XFER_DMA_WRITE);
 
@@ -153,8 +153,8 @@ static void resetAllSPUChannels(void) {
 		SPU_SSA  (i) = DUMMY_BLOCK_OFFSET / SPU_RAM_ADDR_UNIT;
 	}
 
-	// Ensure pitch modulation, noise mode and reverb output is disabled for all
-	// channels.
+	// Ensure pitch modulation, noise mode and reverb output are disabled for
+	// all channels.
 	SPU_PMON0 = 0;
 	SPU_PMON1 = 0;
 	SPU_NON0  = 0;
@@ -360,45 +360,39 @@ int main(int argc, const char **argv) {
 	sendSPURAMData(sampleData, SPU_SAMPLE_OFFSET, sampleLength);
 	waitForSPUDMADone();
 
-	unsigned int nextTrigger = 0;
+	static GP0Allocator alloc;
+	unsigned int        frameCounter = 0;
+	unsigned int        nextTrigger  = 0;
 
-	GPUDMAChain  dmaChains[2];
-	bool         usingSecondFrame = false;
-	unsigned int frameCounter     = 0;
+	initGP0Allocator(&alloc);
 
 	for (;;) {
-		int bufferX = usingSecondFrame ? SCREEN_WIDTH : 0;
-		int bufferY = 0;
-
-		GPUDMAChain *chain = &dmaChains[usingSecondFrame];
-		usingSecondFrame   = !usingSecondFrame;
-		frameCounter++;
+		int backBufferX = (frameCounter % 2) ? SCREEN_WIDTH : 0;
+		int backBufferY = 0;
+		int midBufferX  = (frameCounter % 2) ? 0 : SCREEN_WIDTH;
+		int midBufferY  = 0;
 
 		uint32_t *ptr;
 
-		GPU_GP1 = gp1_fbOffset(bufferX, bufferY);
-
-		chain->nextPacket = chain->data;
-
-		ptr    = allocateGP0Packet(chain, 4);
+		ptr    = allocateGP0Packet(&alloc, 4);
 		ptr[0] = gp0_setPage(0, true, false);
-		ptr[1] = gp0_fbOffset1(bufferX, bufferY);
+		ptr[1] = gp0_fbOffset1(backBufferX, backBufferY);
 		ptr[2] = gp0_fbOffset2(
-			bufferX + SCREEN_WIDTH  - 1,
-			bufferY + SCREEN_HEIGHT - 1
+			backBufferX + SCREEN_WIDTH  - 1,
+			backBufferY + SCREEN_HEIGHT - 1
 		);
-		ptr[3] = gp0_fbOrigin(bufferX, bufferY);
+		ptr[3] = gp0_fbOrigin(backBufferX, backBufferY);
 
-		ptr    = allocateGP0Packet(chain, 3);
+		ptr    = allocateGP0Packet(&alloc, 3);
 		ptr[0] = gp0_rgb(64, 64, 64) | gp0_vramFill();
-		ptr[1] = gp0_xy(bufferX, bufferY);
+		ptr[1] = gp0_xy(backBufferX, backBufferY);
 		ptr[2] = gp0_xy(SCREEN_WIDTH, SCREEN_HEIGHT);
 
 		// Display all currently active channels.
 		char info[1024];
 
 		printChannelInfo(info);
-		printString(chain, &font, 16, 32, info);
+		printString(&alloc, &font, 16, 32, info);
 
 		// Trigger playback of our sound every 120 frames (2 or 2.4 seconds
 		// depending on video mode).
@@ -407,11 +401,12 @@ int main(int argc, const char **argv) {
 			nextTrigger = frameCounter + 120;
 		}
 
-		*(chain->nextPacket) = gp0_endTag(0);
-
-		waitForGP0Ready();
+		waitForGPUDMADone();
 		waitForVSync();
-		sendGPULinkedList(chain->data);
+		GPU_GP1 = gp1_fbOffset(midBufferX, midBufferY);
+
+		submitGP0Chain(&alloc);
+		frameCounter++;
 	}
 
 	return 0;

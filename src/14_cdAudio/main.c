@@ -236,52 +236,46 @@ int main(int argc, const char **argv) {
 		FONT_COLOR_DEPTH
 	);
 
-	char         status[256];
-	unsigned int nextPoll = 0;
-
-	printCDROMStatus(status);
-
-	MenuState state = {
+	char      status[256];
+	MenuState menuState = {
 		.lastButtons   = 0,
 		.selectedTrack = 1
 	};
 
-	GPUDMAChain  dmaChains[2];
-	bool         usingSecondFrame = false;
-	unsigned int frameCounter     = 0;
+	printCDROMStatus(status);
+
+	static GP0Allocator alloc;
+	unsigned int        frameCounter = 0;
+	unsigned int        nextPoll     = 0;
+
+	initGP0Allocator(&alloc);
 
 	for (;;) {
-		int bufferX = usingSecondFrame ? SCREEN_WIDTH : 0;
-		int bufferY = 0;
-
-		GPUDMAChain *chain = &dmaChains[usingSecondFrame];
-		usingSecondFrame   = !usingSecondFrame;
-		frameCounter++;
+		int backBufferX = (frameCounter % 2) ? SCREEN_WIDTH : 0;
+		int backBufferY = 0;
+		int midBufferX  = (frameCounter % 2) ? 0 : SCREEN_WIDTH;
+		int midBufferY  = 0;
 
 		uint32_t *ptr;
 
-		GPU_GP1 = gp1_fbOffset(bufferX, bufferY);
-
-		chain->nextPacket = chain->data;
-
-		ptr    = allocateGP0Packet(chain, 4);
+		ptr    = allocateGP0Packet(&alloc, 4);
 		ptr[0] = gp0_setPage(0, true, false);
-		ptr[1] = gp0_fbOffset1(bufferX, bufferY);
+		ptr[1] = gp0_fbOffset1(backBufferX, backBufferY);
 		ptr[2] = gp0_fbOffset2(
-			bufferX + SCREEN_WIDTH  - 1,
-			bufferY + SCREEN_HEIGHT - 1
+			backBufferX + SCREEN_WIDTH  - 1,
+			backBufferY + SCREEN_HEIGHT - 1
 		);
-		ptr[3] = gp0_fbOrigin(bufferX, bufferY);
+		ptr[3] = gp0_fbOrigin(backBufferX, backBufferY);
 
-		ptr    = allocateGP0Packet(chain, 3);
+		ptr    = allocateGP0Packet(&alloc, 3);
 		ptr[0] = gp0_rgb(64, 64, 64) | gp0_vramFill();
-		ptr[1] = gp0_xy(bufferX, bufferY);
+		ptr[1] = gp0_xy(backBufferX, backBufferY);
 		ptr[2] = gp0_xy(SCREEN_WIDTH, SCREEN_HEIGHT);
 
 		// Take inputs from either controller port, update the menu accordingly
 		// and fetch the current CD-ROM status periodically (same as the last
 		// example).
-		updateMenu(&state, pollController(0) | pollController(1));
+		updateMenu(&menuState, pollController(0) | pollController(1));
 
 		if (frameCounter > nextPoll) {
 			printCDROMStatus(status);
@@ -291,15 +285,16 @@ int main(int argc, const char **argv) {
 		// Display the menu and last polled status.
 		char menu[256];
 
-		printMenu(&state, menu);
-		printString(chain, &font, 16, 32, menu);
-		printString(chain, &font, 16, 96, status);
+		printMenu(&menuState, menu);
+		printString(&alloc, &font, 16, 32, menu);
+		printString(&alloc, &font, 16, 96, status);
 
-		*(chain->nextPacket) = gp0_endTag(0);
-
-		waitForGP0Ready();
+		waitForGPUDMADone();
 		waitForVSync();
-		sendGPULinkedList(chain->data);
+		GPU_GP1 = gp1_fbOffset(midBufferX, midBufferY);
+
+		submitGP0Chain(&alloc);
+		frameCounter++;
 	}
 
 	return 0;

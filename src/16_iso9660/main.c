@@ -302,40 +302,36 @@ int main(int argc, const char **argv) {
 		FONT_COLOR_DEPTH
 	);
 
-	char root[1024];
+	char     root[1024];
+	uint16_t lastButtons = 0;
 
 	printDiscRoot(root, 13);
 
-	uint16_t lastButtons = 0;
+	static GP0Allocator alloc;
+	bool                secondBuffer = false;
 
-	GPUDMAChain dmaChains[2];
-	bool        usingSecondFrame = false;
+	initGP0Allocator(&alloc);
 
 	for (;;) {
-		int bufferX = usingSecondFrame ? SCREEN_WIDTH : 0;
-		int bufferY = 0;
-
-		GPUDMAChain *chain = &dmaChains[usingSecondFrame];
-		usingSecondFrame   = !usingSecondFrame;
+		int backBufferX = secondBuffer ? SCREEN_WIDTH : 0;
+		int backBufferY = 0;
+		int midBufferX  = secondBuffer ? 0 : SCREEN_WIDTH;
+		int midBufferY  = 0;
 
 		uint32_t *ptr;
 
-		GPU_GP1 = gp1_fbOffset(bufferX, bufferY);
-
-		chain->nextPacket = chain->data;
-
-		ptr    = allocateGP0Packet(chain, 4);
+		ptr    = allocateGP0Packet(&alloc, 4);
 		ptr[0] = gp0_setPage(0, true, false);
-		ptr[1] = gp0_fbOffset1(bufferX, bufferY);
+		ptr[1] = gp0_fbOffset1(backBufferX, backBufferY);
 		ptr[2] = gp0_fbOffset2(
-			bufferX + SCREEN_WIDTH  - 1,
-			bufferY + SCREEN_HEIGHT - 1
+			backBufferX + SCREEN_WIDTH  - 1,
+			backBufferY + SCREEN_HEIGHT - 1
 		);
-		ptr[3] = gp0_fbOrigin(bufferX, bufferY);
+		ptr[3] = gp0_fbOrigin(backBufferX, backBufferY);
 
-		ptr    = allocateGP0Packet(chain, 3);
+		ptr    = allocateGP0Packet(&alloc, 3);
 		ptr[0] = gp0_rgb(64, 64, 64) | gp0_vramFill();
-		ptr[1] = gp0_xy(bufferX, bufferY);
+		ptr[1] = gp0_xy(backBufferX, backBufferY);
 		ptr[2] = gp0_xy(SCREEN_WIDTH, SCREEN_HEIGHT);
 
 		uint16_t buttons = pollController(0) | pollController(1);
@@ -345,20 +341,21 @@ int main(int argc, const char **argv) {
 		if (pressed)
 			printDiscRoot(root, 13);
 
-		printString(chain, &font, 16, 32, root);
+		printString(&alloc, &font, 16, 32, root);
 		printString(
-			chain,
+			&alloc,
 			&font,
 			16,
 			192,
 			"Insert a data disc and press any button to update."
 		);
 
-		*(chain->nextPacket) = gp0_endTag(0);
-
-		waitForGP0Ready();
+		waitForGPUDMADone();
 		waitForVSync();
-		sendGPULinkedList(chain->data);
+		GPU_GP1 = gp1_fbOffset(midBufferX, midBufferY);
+
+		submitGP0Chain(&alloc);
+		secondBuffer = !secondBuffer;
 	}
 
 	return 0;

@@ -17,19 +17,19 @@ extern "C" {
 #endif
 
 void printString(
-	GPUDMAChain       *chain,
+	GP0Allocator      *alloc,
 	const TextureInfo *font,
 	int               x,
 	int               y,
 	const char        *str
 );
 void printStringOrdered(
-	GPUOrderedDMAChain *chain,
-	const TextureInfo  *font,
-	int                x,
-	int                y,
-	unsigned int       zIndex,
-	const char         *str
+	OrderedGP0Allocator *alloc,
+	const TextureInfo   *font,
+	int                 x,
+	int                 y,
+	unsigned int        zIndex,
+	const char          *str
 );
 
 int getStringWidth(const char *str);

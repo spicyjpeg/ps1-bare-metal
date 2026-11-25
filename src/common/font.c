@@ -115,7 +115,7 @@ static const SpriteInfo fontSprites[] = {
 #define FIRST_INVALID_CHAR (FIRST_TABLE_CHAR + NUM_CHARACTERS)
 
 void printString(
-	GPUDMAChain       *chain,
+	GP0Allocator      *alloc,
 	const TextureInfo *font,
 	int               x,
 	int               y,
@@ -125,7 +125,7 @@ void printString(
 
 	uint32_t *ptr;
 
-	ptr    = allocateGP0Packet(chain, 1);
+	ptr    = allocateGP0Packet(alloc, 1);
 	ptr[0] = gp0_setPage(font->page, false, false);
 
 	for (; *str; str++) {
@@ -157,7 +157,7 @@ void printString(
 
 		const SpriteInfo *sprite = &fontSprites[ch - FIRST_TABLE_CHAR];
 
-		ptr    = allocateGP0Packet(chain, 4);
+		ptr    = allocateGP0Packet(alloc, 4);
 		ptr[0] = gp0_rectangle(true, true, true);
 		ptr[1] = gp0_xy(x + offsetX, y + offsetY);
 		ptr[2] = gp0_uv(font->u + sprite->x, font->v + sprite->y, font->clut);
@@ -168,12 +168,12 @@ void printString(
 }
 
 void printStringOrdered(
-	GPUOrderedDMAChain *chain,
-	const TextureInfo  *font,
-	int                x,
-	int                y,
-	unsigned int       zIndex,
-	const char         *str
+	OrderedGP0Allocator *alloc,
+	const TextureInfo   *font,
+	int                 x,
+	int                 y,
+	unsigned int        zIndex,
+	const char          *str
 ) {
 	int offsetX = 0, offsetY = 0;
 
@@ -208,7 +208,7 @@ void printStringOrdered(
 
 		const SpriteInfo *sprite = &fontSprites[ch - FIRST_TABLE_CHAR];
 
-		ptr    = allocateOrderedGP0Packet(chain, zIndex, 4);
+		ptr    = allocateOrderedGP0Packet(alloc, zIndex, 4);
 		ptr[0] = gp0_rectangle(true, true, true);
 		ptr[1] = gp0_xy(x + offsetX, y + offsetY);
 		ptr[2] = gp0_uv(font->u + sprite->x, font->v + sprite->y, font->clut);
@@ -219,7 +219,7 @@ void printStringOrdered(
 
 	// DMA sends ordering table packets in last-to-first order, so the texture
 	// page command needs to be inserted last.
-	ptr    = allocateOrderedGP0Packet(chain, zIndex, 1);
+	ptr    = allocateOrderedGP0Packet(alloc, zIndex, 1);
 	ptr[0] = gp0_setPage(font->page, false, false);
 }
 

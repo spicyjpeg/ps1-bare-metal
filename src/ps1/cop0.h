@@ -14,6 +14,7 @@
 typedef enum {
 	COP0_BPC      =  3, // Breakpoint program counter (CW33300)
 	COP0_BDA      =  5, // Breakpoint data address (CW33300)
+	COP0_TAR      =  6, // Target address register (CW33300)
 	COP0_DCIC     =  7, // Debug and cache invalidation control (CW33300)
 	COP0_BADVADDR =  8, // Bad virtual address
 	COP0_BDAM     =  9, // Breakpoint data address mask (CW33300)
@@ -74,7 +75,8 @@ typedef enum {
 	COP0_CAUSE_Ip1         =  1 <<  9, // IRQ 1 pending (software interrupt)
 	COP0_CAUSE_Ip2         =  1 << 10, // IRQ 2 pending (hardware interrupt)
 	COP0_CAUSE_CE_BITMASK  =  3 << 28,
-	COP0_CAUSE_BD          =  1 << 31  // Exception occurred in delay slot
+	COP0_CAUSE_BT          =  1 << 30, // Branch was taken
+	COP0_CAUSE_BD          =  1 << 31  // Exception in branch delay slot
 } COP0CauseFlag;
 
 // The mtc0/mfc0 instructions only support addressing coprocessor registers

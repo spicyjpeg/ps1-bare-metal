@@ -91,14 +91,14 @@ isrBody:
 	# pointer to the interrupted instruction from the exception program counter
 	# (EPC) register. Like jumps, memory and coprocessor reads have a delay
 	# slot: any instruction following one will still see the previous register
-	# value. Since the next step will access $v0, the EPC read doubles as a wait
+	# value. Since the next step will access $a0, the EPC read doubles as a wait
 	# for it to be ready.
 	mfc0  $a0, COP0_CAUSE
 	mfc0  $k1, COP0_EPC
 
 	# Check cause register bits 6:2 to determine what triggered the exception. A
 	# value of zero represents an interrupt while other values are used to
-	# indicate an invalid memory access, unaligned pointers and so on. $v1 will
+	# indicate an invalid memory access, unaligned pointers and so on. $k1 will
 	# have loaded by the time the branch executes, so we can fetch the
 	# instruction at EPC in the branch's delay slot in preparation for the next
 	# step.
@@ -111,7 +111,7 @@ isrBody:
 	# an interrupt, work around the bug by manually checking if EPC points to a
 	# COP2 opcode (identifiable by its topmost 7 bits) and incrementing it as
 	# needed; the adjusted EPC is stored in $k1 for later use. The first
-	# instruction here doubles once again as a delay to give $a0 time to update.
+	# instruction here doubles once again as a delay to give $v0 time to update.
 	li    $v1, 0x4a000000 >> 25
 	srl   $v0, 25
 	bne   $v0, $v1, .LskipIncrement

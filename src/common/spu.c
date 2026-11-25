@@ -102,7 +102,7 @@ void sendSPURAMData(const void *data, unsigned int offset, size_t length) {
 		delayMicroseconds(2 * DMA_CHUNK_SIZE);
 	}
 
-	if (length) {
+	if (length > 0) {
 		length /= DMA_CHUNK_SIZE * 2;
 		setTransferMode(SPU_ATTR_XFER_DMA_WRITE);
 		setSPUDMADelay(0);

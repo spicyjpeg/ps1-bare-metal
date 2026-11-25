@@ -207,24 +207,13 @@ int main(int argc, const char **argv) {
 	gte_setControlReg(GTE_TRY,   0);
 	gte_setControlReg(GTE_TRZ, 128);
 
-	GPUOrderedDMAChain dmaChains[2];
-	bool               usingSecondFrame = false;
-	unsigned int       frameCounter     = 0;
+	static OrderedGP0Allocator alloc;
+	unsigned int               frameCounter = 0;
+
+	initOrderedGP0Allocator(&alloc);
 
 	for (;;) {
-		int bufferX = usingSecondFrame ? SCREEN_WIDTH : 0;
-		int bufferY = 0;
-
-		GPUOrderedDMAChain *chain = &dmaChains[usingSecondFrame];
-		usingSecondFrame          = !usingSecondFrame;
-		frameCounter++;
-
 		uint32_t *ptr;
-
-		GPU_GP1 = gp1_fbOffset(bufferX, bufferY);
-
-		clearOrderingTable(chain->orderingTable, GPU_ORDERING_TABLE_SIZE);
-		chain->nextPacket = chain->data;
 
 		// Reset and recompute the rotation matrix to animate the cube.
 		gte_setRotationMatrix(
@@ -280,7 +269,7 @@ int main(int argc, const char **argv) {
 
 			// Allocate a quad command and fill it in with X/Y coordinates
 			// directly from the queue.
-			ptr    = allocateOrderedGP0Packet(chain, zIndex, 5);
+			ptr    = allocateOrderedGP0Packet(&alloc, zIndex, 5);
 			ptr[0] = face->color | gp0_shadedQuad(false, false, false);
 			ptr[1] = xy0;
 			gte_storeDataReg(GTE_SXY0, &ptr[2]);
@@ -288,23 +277,33 @@ int main(int argc, const char **argv) {
 			gte_storeDataReg(GTE_SXY2, &ptr[4]);
 		}
 
-		ptr    = allocateOrderedGP0Packet(chain, GPU_ORDERING_TABLE_SIZE - 1, 3);
+		int backBufferX = (frameCounter % 2) ? SCREEN_WIDTH : 0;
+		int backBufferY = 0;
+		int midBufferX  = (frameCounter % 2) ? 0 : SCREEN_WIDTH;
+		int midBufferY  = 0;
+
+		ptr    =
+			allocateOrderedGP0Packet(&alloc, GPU_ORDERING_TABLE_SIZE - 1, 3);
 		ptr[0] = gp0_rgb(64, 64, 64) | gp0_vramFill();
-		ptr[1] = gp0_xy(bufferX, bufferY);
+		ptr[1] = gp0_xy(backBufferX, backBufferY);
 		ptr[2] = gp0_xy(SCREEN_WIDTH, SCREEN_HEIGHT);
 
-		ptr    = allocateOrderedGP0Packet(chain, GPU_ORDERING_TABLE_SIZE - 1, 4);
+		ptr    =
+			allocateOrderedGP0Packet(&alloc, GPU_ORDERING_TABLE_SIZE - 1, 4);
 		ptr[0] = gp0_setPage(0, true, false);
-		ptr[1] = gp0_fbOffset1(bufferX, bufferY);
+		ptr[1] = gp0_fbOffset1(backBufferX, backBufferY);
 		ptr[2] = gp0_fbOffset2(
-			bufferX + SCREEN_WIDTH  - 1,
-			bufferY + SCREEN_HEIGHT - 1
+			backBufferX + SCREEN_WIDTH  - 1,
+			backBufferY + SCREEN_HEIGHT - 1
 		);
-		ptr[3] = gp0_fbOrigin(bufferX, bufferY);
+		ptr[3] = gp0_fbOrigin(backBufferX, backBufferY);
 
-		waitForGP0Ready();
+		waitForGPUDMADone();
 		waitForVSync();
-		sendGPULinkedList(&(chain->orderingTable)[GPU_ORDERING_TABLE_SIZE - 1]);
+		GPU_GP1 = gp1_fbOffset(midBufferX, midBufferY);
+
+		submitOrderedGP0Chain(&alloc);
+		frameCounter++;
 	}
 
 	return 0;

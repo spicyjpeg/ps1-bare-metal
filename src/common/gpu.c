@@ -109,7 +109,7 @@ void sendVRAMData(
 	for (; length % DMA_CHUNK_SIZE; length--)
 		GPU_GP0 = *(ptr++);
 
-	if (length) {
+	if (length > 0) {
 		length /= DMA_CHUNK_SIZE;
 		GPU_GP1 = gp1_dmaRequestMode(GP1_DREQ_GP0_WRITE);
 
@@ -147,7 +147,7 @@ void receiveVRAMData(
 	for (; length % DMA_CHUNK_SIZE; length--)
 		*(ptr++) = GPU_GP0;
 
-	if (length) {
+	if (length > 0) {
 		length /= DMA_CHUNK_SIZE;
 		GPU_GP1 = gp1_dmaRequestMode(GP1_DREQ_GP0_READ);
 
@@ -176,35 +176,61 @@ void clearOrderingTable(uint32_t *table, size_t numEntries) {
 		__asm__ volatile("");
 }
 
-uint32_t *allocateGP0Packet(GPUDMAChain *chain, size_t numCommands) {
+uint32_t *allocateGP0Packet(GP0Allocator *alloc, size_t numCommands) {
 	assert(numCommands <= DMA_CHUNK_SIZE);
 
-	uint32_t *ptr      = chain->nextPacket;
-	chain->nextPacket += numCommands + 1;
+	uint32_t *ptr      = alloc->nextPacket;
+	alloc->nextPacket += numCommands + 1;
 
-	*ptr = gp0_tag(numCommands, chain->nextPacket);
-	assert(chain->nextPacket < &(chain->data)[GPU_CHAIN_BUFFER_SIZE]);
+	*ptr = gp0_tag(numCommands, alloc->nextPacket);
+	assert(alloc->nextPacket < &(alloc->currentBuffer)[GPU_CHAIN_BUFFER_SIZE]);
 
 	return &ptr[1];
 }
 
 uint32_t *allocateOrderedGP0Packet(
-	GPUOrderedDMAChain *chain,
-	unsigned int       zIndex,
-	size_t             numCommands
+	OrderedGP0Allocator *alloc,
+	unsigned int        zIndex,
+	size_t              numCommands
 ) {
 	assert(numCommands <= DMA_CHUNK_SIZE);
 	assert(zIndex      <  GPU_ORDERING_TABLE_SIZE);
 
-	uint32_t *ptr      = chain->nextPacket;
-	chain->nextPacket += numCommands + 1;
+	uint32_t *ptr      = alloc->nextPacket;
+	alloc->nextPacket += numCommands + 1;
 
-	*ptr = gp0_tag(numCommands, (void *) chain->orderingTable[zIndex]);
-	chain->orderingTable[zIndex] = gp0_tag(0, ptr);
+	*ptr = gp0_tag(numCommands, (void *) alloc->currentTable[zIndex]);
+	alloc->currentTable[zIndex] = gp0_tag(0, ptr);
 
-	assert(chain->nextPacket < &(chain->data)[GPU_CHAIN_BUFFER_SIZE]);
+	assert(alloc->nextPacket < &(alloc->currentBuffer)[GPU_CHAIN_BUFFER_SIZE]);
 
 	return &ptr[1];
+}
+
+void submitGP0Chain(GP0Allocator *alloc) {
+	*(alloc->nextPacket) = gp0_endTag(0);
+	sendGPULinkedList(alloc->currentBuffer);
+
+	alloc->currentBuffer = (alloc->currentBuffer == alloc->buffers[0])
+		? alloc->buffers[1]
+		: alloc->buffers[0];
+	alloc->nextPacket    = alloc->currentBuffer;
+}
+
+void submitOrderedGP0Chain(OrderedGP0Allocator *alloc) {
+	sendGPULinkedList(&(alloc->currentTable)[GPU_ORDERING_TABLE_SIZE - 1]);
+
+	if (alloc->currentBuffer == alloc->buffers[0]) {
+		alloc->currentTable  = alloc->orderingTables[1];
+		alloc->currentBuffer = alloc->buffers[1];
+	} else {
+		alloc->currentTable  = alloc->orderingTables[0];
+		alloc->currentBuffer = alloc->buffers[0];
+	}
+
+	alloc->nextPacket = alloc->currentBuffer;
+
+	clearOrderingTable(alloc->currentTable, GPU_ORDERING_TABLE_SIZE);
 }
 
 void uploadTexture(
