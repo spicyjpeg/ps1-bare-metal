@@ -10,9 +10,8 @@ MEMORY {
 	 * Only 2 MB of main RAM are available on a stock PS1, but some development
 	 * kits are fitted with 8 MB and PS1-based arcade systems often come with 4
 	 * or even 16 MB; consoles may also be modified with additional RAM. You may
-	 * change the length below from 0x1f0000 to 0x3f0000, 0x7f0000 or 0xff0000
-	 * to allow the linker to use the additional memory, though with some
-	 * caveats:
+	 * change the length below from 2M to 4M, 8M or 16M to allow the linker to
+	 * use the additional memory, though with some caveats:
 	 * - the first 64 KB at 0x80000000-0x8000ffff are reserved for use by the
 	 *   BIOS kernel during executable loading. They can be overwritten once
 	 *   your code is running (as long as it doesn't depend on the kernel), but
@@ -23,8 +22,11 @@ MEMORY {
 	 *   stack top or the loader itself, incorrect default RAM configuration and
 	 *   so on).
 	 */
-	APP_RAM (rwx) : ORIGIN = 0x80010000, LENGTH = 0x1f0000
+	APP_RAM (rwx) : ORIGIN = 0x80010000, LENGTH = 2M - 64K
 }
+
+_appRamStart	= ORIGIN(APP_RAM)
+_appRamEnd  	= ORIGIN(APP_RAM) + LENGTH(APP_RAM);
 
 SECTIONS {
 	/* Code sections */

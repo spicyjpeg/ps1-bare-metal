@@ -15,6 +15,7 @@ typedef void (*Function)(void);
 // they are virtual symbols whose location matches their value. The simplest way
 // to turn them into pointers is to declare them as arrays.
 extern uint8_t _bssStart[], _bssEnd[];
+extern uint8_t _appRamEnd[];
 
 extern const Function _initArrayStart[], _initArrayEnd[];
 extern const Function _finiArrayStart[], _finiArrayEnd[];
@@ -22,7 +23,7 @@ extern const Function _finiArrayStart[], _finiArrayEnd[];
 /* Heap API (used by malloc) */
 
 static uintptr_t heapEnd   = (uintptr_t) _bssEnd;
-static uintptr_t heapLimit = 0x80200000; // TODO: add a way to change this
+static uintptr_t heapLimit = (uintptr_t) _appRamEnd;
 
 void *sbrk(ptrdiff_t incr) {
 	uintptr_t end    = heapEnd;
