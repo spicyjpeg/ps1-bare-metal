@@ -27,6 +27,7 @@ MEMORY {
 
 _appRamStart	= ORIGIN(APP_RAM)
 _appRamEnd  	= ORIGIN(APP_RAM) + LENGTH(APP_RAM);
+_sp         	= _appRamEnd - 0x100;
 
 SECTIONS {
 	/* Code sections */

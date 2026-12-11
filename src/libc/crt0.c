@@ -47,6 +47,10 @@ int _start(int argc, const char **argv) {
 	// linker script for more details.
 	__asm__ volatile("la $gp, _gp\n");
 
+	// Set $sp to the top of bottom of the stack, since loaders aren't always
+	// reliable at setting it for us.
+	__asm__ volatile("la $sp, _sp\n");
+
 	// Ensure the GTE is accessible in order for the intrinsics defined in clz.s
 	// to work properly even if main() does not initialize it.
 	cop0_setReg(COP0_STATUS, cop0_getReg(COP0_STATUS) | COP0_STATUS_CU2);
