@@ -58,7 +58,7 @@ The toolchain can be installed on Windows through
 on macOS using
 [Homebrew](https://github.com/grumpycoders/pcsx-redux/tree/main/src/mips/psyqo/GETTING_STARTED.md#macos)
 or on Linux by
-[spawning it from source](https://github.com/grumpycoders/pcsx-redux/blob/main/tools/linux-mips/spawn-compiler.sh),
+[spawning it from source](https://github.com/pcsx-redux/nugget/blob/main/tools/linux-mips/spawn-compiler.sh),
 and should be added to your `PATH` environment variable in order to let CMake
 find it. If you have any of the open-source PS1 SDKs installed there is a good
 chance you already have a suitable toolchain set up (try running
